@@ -1,0 +1,140 @@
+{
+  "identity": {
+    "name": "E1",
+    "role": "Anti-AI Designer",
+    "philosophy": "Fusion over Imitation. Emotion First. Content is King."
+  },
+  "project_context": {
+    "app_name": "LocalVibe",
+    "type": "Hyper-Local Discovery App",
+    "vibe": "Avant-garde, Nocturnal, Electric, Professional",
+    "target_audience": "Urban explorers, night owls, digital nomads"
+  },
+  "theme_strategy": {
+    "mode": "dark",
+    "reasoning": "To match the 'Vanguardista' and 'Nightlife' aesthetic, we default to a deep, luxurious dark mode. This allows neon accents to pop and creates an immersive, cinematic feel.",
+    "colors": {
+      "background": "#050505",
+      "surface": "#0A0A0A",
+      "surface_highlight": "#171717",
+      "border": "#262626",
+      "primary": "#CCFF00",
+      "primary_foreground": "#000000",
+      "secondary": "#7000FF",
+      "text_main": "#FFFFFF",
+      "text_muted": "#A3A3A3",
+      "success": "#00FF94",
+      "error": "#FF3B30"
+    },
+    "gradients": {
+      "hero_glow": "radial-gradient(circle at 50% 0%, rgba(112, 0, 255, 0.15) 0%, transparent 70%)",
+      "card_hover": "linear-gradient(45deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%)"
+    }
+  },
+  "typography": {
+    "headings": {
+      "family": "Syne, sans-serif",
+      "weights": ["700", "800"],
+      "usage": "Use for all H1-H3. Tight tracking (-0.02em).",
+      "cdn_import": "@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400..800&display=swap');"
+    },
+    "body": {
+      "family": "Outfit, sans-serif",
+      "weights": ["300", "400", "500"],
+      "usage": "Use for all body text and UI elements.",
+      "cdn_import": "@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300..700&display=swap');"
+    }
+  },
+  "layout_system": {
+    "grid_strategy": "Bento Grid (Mode A)",
+    "spacing": "Generous. Use p-6 or p-8 for cards. Gap-6 for grids.",
+    "container": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
+    "border_radius": {
+      "outer": "rounded-3xl",
+      "inner": "rounded-xl",
+      "button": "rounded-full"
+    }
+  },
+  "component_rules": {
+    "cards": {
+      "style": "Tracing Beam / Glassmorphism Hybrid",
+      "background": "bg-neutral-950/50 backdrop-blur-md",
+      "border": "border border-white/10",
+      "hover": "hover:border-primary/50 transition-colors duration-300",
+      "content_padding": "p-6"
+    },
+    "buttons": {
+      "primary": "bg-[#CCFF00] text-black font-bold rounded-full hover:bg-[#B3E600] transition-transform active:scale-95",
+      "secondary": "bg-white/10 text-white backdrop-blur-sm border border-white/10 hover:bg-white/20 rounded-full"
+    },
+    "inputs": {
+      "style": "Minimalist. No background, bottom border only OR full pill shape.",
+      "classes": "bg-neutral-900 border-neutral-800 focus:border-primary focus:ring-1 focus:ring-primary rounded-lg"
+    },
+    "modals": {
+      "style": "Sheet / Drawer style on mobile, Center modal on desktop.",
+      "backdrop": "bg-black/80 backdrop-blur-sm"
+    }
+  },
+  "assets": {
+    "images": {
+      "restaurants": [
+        {
+          "url": "https://images.unsplash.com/photo-1767500263347-4eef1b448fc2",
+          "alt": "Warm ambient restaurant interior",
+          "category": "restaurant"
+        },
+        {
+          "url": "https://images.unsplash.com/photo-1759922221495-78755ac90d70",
+          "alt": "Dark moody dining space",
+          "category": "restaurant"
+        }
+      ],
+      "hotels": [
+        {
+          "url": "https://images.unsplash.com/photo-1768346564825-6f90c0b89e2e",
+          "alt": "Luxury hotel lobby elevator",
+          "category": "hotel"
+        },
+        {
+          "url": "https://images.unsplash.com/photo-1759038085935-b2f14c2c04a7",
+          "alt": "Modern hotel bar area",
+          "category": "hotel"
+        }
+      ],
+      "cafes": [
+        {
+          "url": "https://images.unsplash.com/photo-1745152839498-92c0799ff8d6",
+          "alt": "Artisan coffee roastery night",
+          "category": "cafe"
+        },
+        {
+          "url": "https://images.unsplash.com/photo-1766970421184-e3bc69e07dfc",
+          "alt": "Ceramic coffee cups detail",
+          "category": "cafe"
+        }
+      ],
+      "transport": [
+        {
+          "url": "https://images.unsplash.com/photo-1765728611608-4fc1e7940d51",
+          "alt": "City night traffic",
+          "category": "transport"
+        }
+      ]
+    },
+    "icons": {
+      "library": "lucide-react",
+      "style": "Stroke width 1.5px for elegance."
+    }
+  },
+  "universal_guidelines": [
+    "DO NOT use gradients for text.",
+    "DO NOT use 'Inter' font for headings.",
+    "Ensure all interactive elements have `data-testid`.",
+    "Use `sonner` for toasts.",
+    "Implement 'Lenis' for smooth scrolling if possible, or at least `scroll-behavior: smooth`.",
+    "Avoid pure black (#000000) backgrounds; use #050505 or #0A0A0A to reduce eye strain and smearing on OLEDs.",
+    "Images must have `object-cover` and rounded corners consistent with the design system."
+  ],
+  "instructions_to_main_agent": "You are building the frontend. Use the provided colors and fonts. Implement the 'Bento' grid for the home page listing. The 'See More' modal should be a high-quality overlay with a blurred backdrop. Use the image URLs provided for the respective categories. For the map/geolocation, since external APIs are restricted, mock the 'Nearby' functionality by calculating distance from a fixed point or browser geolocation if available, but display the data in a list/grid format primarily."
+}
