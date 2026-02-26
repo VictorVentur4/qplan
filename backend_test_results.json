@@ -1,74 +1,170 @@
 {
-  "total_tests": 11,
-  "passed_tests": 11,
-  "failed_tests": 0,
-  "success_rate": 100.0,
+  "total_tests": 27,
+  "passed_tests": 25,
+  "failed_tests": 2,
+  "success_rate": 92.5925925925926,
   "test_results": [
     {
       "test_name": "API Root Endpoint",
       "success": true,
       "details": "Status: 200, Message: LocalVibe API - Descubre negocios cerca de ti",
-      "timestamp": "2026-01-18T06:58:09.735015"
+      "timestamp": "2026-02-26T23:22:45.995778"
     },
     {
       "test_name": "Seed Data Endpoint",
       "success": true,
       "details": "Status: 200, Response: {'message': 'Los datos ya existen', 'businesses': 8}",
-      "timestamp": "2026-01-18T06:58:09.810742"
+      "timestamp": "2026-02-26T23:22:46.141091"
+    },
+    {
+      "test_name": "User Registration",
+      "success": false,
+      "details": "Status: 400",
+      "timestamp": "2026-02-26T23:22:46.292061"
+    },
+    {
+      "test_name": "Duplicate Email Registration",
+      "success": true,
+      "details": "Correctly rejected duplicate email",
+      "timestamp": "2026-02-26T23:22:46.413351"
+    },
+    {
+      "test_name": "Invalid Registration (Password Mismatch)",
+      "success": true,
+      "details": "Correctly rejected mismatched passwords",
+      "timestamp": "2026-02-26T23:22:46.585795"
+    },
+    {
+      "test_name": "Admin Login",
+      "success": true,
+      "details": "Successfully logged in admin: Administrador",
+      "timestamp": "2026-02-26T23:22:46.960682"
+    },
+    {
+      "test_name": "Invalid Login",
+      "success": true,
+      "details": "Correctly rejected invalid credentials",
+      "timestamp": "2026-02-26T23:22:47.401495"
+    },
+    {
+      "test_name": "Auth Me Endpoint",
+      "success": true,
+      "details": "Successfully retrieved admin profile: Administrador",
+      "timestamp": "2026-02-26T23:22:47.538200"
+    },
+    {
+      "test_name": "Auth Me Invalid Token",
+      "success": true,
+      "details": "Correctly rejected invalid token",
+      "timestamp": "2026-02-26T23:22:47.653015"
+    },
+    {
+      "test_name": "Admin Stats",
+      "success": true,
+      "details": "Stats: 8 businesses, 2 users, 3 active banners",
+      "timestamp": "2026-02-26T23:22:47.785589"
+    },
+    {
+      "test_name": "Admin Users",
+      "success": true,
+      "details": "Found 2 users including admin",
+      "timestamp": "2026-02-26T23:22:47.899824"
+    },
+    {
+      "test_name": "Create Banner",
+      "success": true,
+      "details": "Successfully created banner: Test Banner",
+      "timestamp": "2026-02-26T23:22:48.009920"
+    },
+    {
+      "test_name": "Update Banner",
+      "success": true,
+      "details": "Successfully updated banner: Updated Test Banner",
+      "timestamp": "2026-02-26T23:22:48.114232"
+    },
+    {
+      "test_name": "Delete Banner",
+      "success": true,
+      "details": "Successfully deleted test banner",
+      "timestamp": "2026-02-26T23:22:48.234671"
+    },
+    {
+      "test_name": "Create Business",
+      "success": true,
+      "details": "Successfully created business: Test Restaurant",
+      "timestamp": "2026-02-26T23:22:48.350633"
+    },
+    {
+      "test_name": "Update Business",
+      "success": true,
+      "details": "Successfully updated business: Updated Test Restaurant",
+      "timestamp": "2026-02-26T23:22:48.476236"
+    },
+    {
+      "test_name": "Delete Business",
+      "success": true,
+      "details": "Successfully deleted test business",
+      "timestamp": "2026-02-26T23:22:48.597563"
+    },
+    {
+      "test_name": "Non-Admin Access Control",
+      "success": false,
+      "details": "No user token available for testing",
+      "timestamp": "2026-02-26T23:22:48.598225"
     },
     {
       "test_name": "Get Banners Endpoint",
       "success": true,
       "details": "Found 3 banners with correct structure",
-      "timestamp": "2026-01-18T06:58:09.849453"
+      "timestamp": "2026-02-26T23:22:48.729194"
     },
     {
       "test_name": "Get All Businesses",
       "success": true,
       "details": "Found 8 businesses with correct structure",
-      "timestamp": "2026-01-18T06:58:09.883437"
+      "timestamp": "2026-02-26T23:22:48.994598"
     },
     {
       "test_name": "Filter Restaurants",
       "success": true,
       "details": "Found 2 restaurants, all correctly filtered",
-      "timestamp": "2026-01-18T06:58:09.921665"
+      "timestamp": "2026-02-26T23:22:49.115839"
     },
     {
       "test_name": "Filter Cafe",
       "success": true,
       "details": "Found 2 cafes, all correctly filtered",
-      "timestamp": "2026-01-18T06:58:09.958818"
+      "timestamp": "2026-02-26T23:22:49.255505"
     },
     {
       "test_name": "Filter Hotel",
       "success": true,
       "details": "Found 2 hotels, all correctly filtered",
-      "timestamp": "2026-01-18T06:58:09.996947"
+      "timestamp": "2026-02-26T23:22:49.422420"
     },
     {
       "test_name": "Filter Transport",
       "success": true,
       "details": "Found 2 transports, all correctly filtered",
-      "timestamp": "2026-01-18T06:58:10.032636"
+      "timestamp": "2026-02-26T23:22:49.528569"
     },
     {
       "test_name": "Geolocation Filtering",
       "success": true,
       "details": "Found 8 businesses with distance calculation",
-      "timestamp": "2026-01-18T06:58:10.067444"
+      "timestamp": "2026-02-26T23:22:49.645776"
     },
     {
       "test_name": "Get Specific Business",
       "success": true,
       "details": "Successfully retrieved business: La Parrilla Dorada",
-      "timestamp": "2026-01-18T06:58:10.135461"
+      "timestamp": "2026-02-26T23:22:49.874496"
     },
     {
       "test_name": "Get Non-existent Business (404)",
       "success": true,
       "details": "Correctly returned 404 for non-existent business",
-      "timestamp": "2026-01-18T06:58:10.174079"
+      "timestamp": "2026-02-26T23:22:49.988054"
     }
   ]
 }
