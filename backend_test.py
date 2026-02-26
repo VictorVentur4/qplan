@@ -650,8 +650,8 @@ class LocalVibeAPITester:
 
     def run_all_tests(self):
         """Run all backend tests"""
-        print("🚀 Starting LocalVibe Backend API Tests")
-        print("=" * 50)
+        print("🚀 Starting LocalVibe Backend API Tests (Auth & Admin)")
+        print("=" * 60)
         
         # Test API connectivity first
         self.test_api_root()
@@ -659,13 +659,35 @@ class LocalVibeAPITester:
         # Seed data (this should be idempotent)
         self.test_seed_data()
         
-        # Test all endpoints
+        # Test authentication system
+        print("\n🔐 Testing Authentication System")
+        print("-" * 40)
+        self.test_user_registration()
+        self.test_admin_login()
+        self.test_auth_me_endpoint()
+        
+        # Test admin functionality
+        print("\n👑 Testing Admin Functionality")
+        print("-" * 40)
+        self.test_admin_stats()
+        self.test_admin_users_endpoint()
+        self.test_admin_banners_crud()
+        self.test_admin_business_crud()
+        
+        # Test access control
+        print("\n🛡️ Testing Access Control")
+        print("-" * 40)
+        self.test_non_admin_access_control()
+        
+        # Test public endpoints (from previous tests)
+        print("\n🌐 Testing Public Endpoints")
+        print("-" * 40)
         self.test_get_banners()
         self.test_get_businesses()
         self.test_get_specific_business()
         
         # Print summary
-        print("=" * 50)
+        print("=" * 60)
         print(f"📊 Test Summary: {self.tests_passed}/{self.tests_run} tests passed")
         
         if self.tests_passed == self.tests_run:
