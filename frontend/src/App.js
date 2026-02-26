@@ -239,7 +239,11 @@ function AuthPage({ isRegister = false }) {
       
       login(response.data.access_token, response.data.user);
       toast.success(isLogin ? "¡Bienvenido!" : "¡Cuenta creada exitosamente!");
-      navigate(response.data.user.is_admin ? "/admin" : "/");
+      
+      // Force navigation with window.location for reliable redirect
+      setTimeout(() => {
+        window.location.href = response.data.user.is_admin ? "/admin" : "/";
+      }, 500);
     } catch (error) {
       const message = error.response?.data?.detail || "Error en la autenticación";
       toast.error(message);
