@@ -262,6 +262,392 @@ class LocalVibeAPITester:
         except Exception as e:
             self.log_test("Get Non-existent Business (404)", False, f"Connection error: {str(e)}")
 
+    def test_user_registration(self):
+        """Test user registration endpoint"""
+        try:
+            # Test valid registration
+            test_user_data = {
+                "full_name": "Test User",
+                "email": f"testuser_{datetime.now().strftime('%H%M%S')}@test.com",
+                "phone": "+525512345678",
+                "password": "testpass123",
+                "confirm_password": "testpass123"
+            }
+            
+            response = requests.post(f"{self.api_url}/auth/register", json=test_user_data, timeout=10)
+            success = response.status_code == 200
+            
+            if success:
+                data = response.json()
+                if "access_token" in data and "user" in data:
+                    self.user_token = data["access_token"]
+                    user_data = data["user"]
+                    if user_data.get("email") == test_user_data["email"] and not user_data.get("is_admin"):
+                        self.log_test("User Registration", True, f"Successfully registered user: {user_data.get('full_name')}")
+                    else:
+                        self.log_test("User Registration", False, f"User data mismatch: {user_data}")
+                else:
+                    self.log_test("User Registration", False, f"Missing token or user data: {data}")
+            else:
+                self.log_test("User Registration", False, f"Status: {response.status_code}", response.text)
+                
+        except Exception as e:
+            self.log_test("User Registration", False, f"Connection error: {str(e)}")
+
+        # Test duplicate email registration
+        try:
+            response = requests.post(f"{self.api_url}/auth/register", json=test_user_data, timeout=10)
+            success = response.status_code == 400
+            
+            if success:
+                self.log_test("Duplicate Email Registration", True, "Correctly rejected duplicate email")
+            else:
+                self.log_test("Duplicate Email Registration", False, f"Expected 400, got: {response.status_code}")
+                
+        except Exception as e:
+            self.log_test("Duplicate Email Registration", False, f"Connection error: {str(e)}")
+
+        # Test invalid registration (password mismatch)
+        try:
+            invalid_data = test_user_data.copy()
+            invalid_data["email"] = f"invalid_{datetime.now().strftime('%H%M%S')}@test.com"
+            invalid_data["confirm_password"] = "different_password"
+            
+            response = requests.post(f"{self.api_url}/auth/register", json=invalid_data, timeout=10)
+            success = response.status_code == 422  # Validation error
+            
+            if success:
+                self.log_test("Invalid Registration (Password Mismatch)", True, "Correctly rejected mismatched passwords")
+            else:
+                self.log_test("Invalid Registration (Password Mismatch)", False, f"Expected 422, got: {response.status_code}")
+                
+        except Exception as e:
+            self.log_test("Invalid Registration (Password Mismatch)", False, f"Connection error: {str(e)}")
+
+    def test_admin_login(self):
+        """Test admin login endpoint"""
+        try:
+            admin_credentials = {
+                "email": "admin@localvibe.mx",
+                "password": "admin123"
+            }
+            
+            response = requests.post(f"{self.api_url}/auth/login", json=admin_credentials, timeout=10)
+            success = response.status_code == 200
+            
+            if success:
+                data = response.json()
+                if "access_token" in data and "user" in data:
+                    self.admin_token = data["access_token"]
+                    user_data = data["user"]
+                    if user_data.get("is_admin") and user_data.get("email") == admin_credentials["email"]:
+                        self.log_test("Admin Login", True, f"Successfully logged in admin: {user_data.get('full_name')}")
+                    else:
+                        self.log_test("Admin Login", False, f"User is not admin or email mismatch: {user_data}")
+                else:
+                    self.log_test("Admin Login", False, f"Missing token or user data: {data}")
+            else:
+                self.log_test("Admin Login", False, f"Status: {response.status_code}", response.text)
+                
+        except Exception as e:
+            self.log_test("Admin Login", False, f"Connection error: {str(e)}")
+
+        # Test invalid login
+        try:
+            invalid_credentials = {
+                "email": "admin@localvibe.mx",
+                "password": "wrongpassword"
+            }
+            
+            response = requests.post(f"{self.api_url}/auth/login", json=invalid_credentials, timeout=10)
+            success = response.status_code == 401
+            
+            if success:
+                self.log_test("Invalid Login", True, "Correctly rejected invalid credentials")
+            else:
+                self.log_test("Invalid Login", False, f"Expected 401, got: {response.status_code}")
+                
+        except Exception as e:
+            self.log_test("Invalid Login", False, f"Connection error: {str(e)}")
+
+    def test_auth_me_endpoint(self):
+        """Test /auth/me endpoint with valid token"""
+        if not self.admin_token:
+            self.log_test("Auth Me Endpoint", False, "No admin token available for testing")
+            return
+            
+        try:
+            headers = {"Authorization": f"Bearer {self.admin_token}"}
+            response = requests.get(f"{self.api_url}/auth/me", headers=headers, timeout=10)
+            success = response.status_code == 200
+            
+            if success:
+                data = response.json()
+                if data.get("is_admin") and data.get("email") == "admin@localvibe.mx":
+                    self.log_test("Auth Me Endpoint", True, f"Successfully retrieved admin profile: {data.get('full_name')}")
+                else:
+                    self.log_test("Auth Me Endpoint", False, f"Profile data mismatch: {data}")
+            else:
+                self.log_test("Auth Me Endpoint", False, f"Status: {response.status_code}", response.text)
+                
+        except Exception as e:
+            self.log_test("Auth Me Endpoint", False, f"Connection error: {str(e)}")
+
+        # Test with invalid token
+        try:
+            headers = {"Authorization": "Bearer invalid_token"}
+            response = requests.get(f"{self.api_url}/auth/me", headers=headers, timeout=10)
+            success = response.status_code == 401
+            
+            if success:
+                self.log_test("Auth Me Invalid Token", True, "Correctly rejected invalid token")
+            else:
+                self.log_test("Auth Me Invalid Token", False, f"Expected 401, got: {response.status_code}")
+                
+        except Exception as e:
+            self.log_test("Auth Me Invalid Token", False, f"Connection error: {str(e)}")
+
+    def test_admin_stats(self):
+        """Test admin stats endpoint"""
+        if not self.admin_token:
+            self.log_test("Admin Stats", False, "No admin token available for testing")
+            return
+            
+        try:
+            headers = {"Authorization": f"Bearer {self.admin_token}"}
+            response = requests.get(f"{self.api_url}/admin/stats", headers=headers, timeout=10)
+            success = response.status_code == 200
+            
+            if success:
+                data = response.json()
+                required_fields = ["total_businesses", "total_banners", "active_banners", "total_users", "business_by_type"]
+                missing_fields = [field for field in required_fields if field not in data]
+                
+                if not missing_fields:
+                    self.log_test("Admin Stats", True, f"Stats: {data['total_businesses']} businesses, {data['total_users']} users, {data['active_banners']} active banners")
+                else:
+                    self.log_test("Admin Stats", False, f"Missing fields: {missing_fields}")
+            else:
+                self.log_test("Admin Stats", False, f"Status: {response.status_code}", response.text)
+                
+        except Exception as e:
+            self.log_test("Admin Stats", False, f"Connection error: {str(e)}")
+
+    def test_admin_users_endpoint(self):
+        """Test admin users endpoint"""
+        if not self.admin_token:
+            self.log_test("Admin Users", False, "No admin token available for testing")
+            return
+            
+        try:
+            headers = {"Authorization": f"Bearer {self.admin_token}"}
+            response = requests.get(f"{self.api_url}/admin/users", headers=headers, timeout=10)
+            success = response.status_code == 200
+            
+            if success:
+                data = response.json()
+                if isinstance(data, list):
+                    user_count = len(data)
+                    # Check if admin user is in the list
+                    admin_found = any(user.get("email") == "admin@localvibe.mx" for user in data)
+                    
+                    if admin_found:
+                        self.log_test("Admin Users", True, f"Found {user_count} users including admin")
+                    else:
+                        self.log_test("Admin Users", False, "Admin user not found in users list")
+                else:
+                    self.log_test("Admin Users", False, f"Expected array, got: {type(data)}")
+            else:
+                self.log_test("Admin Users", False, f"Status: {response.status_code}", response.text)
+                
+        except Exception as e:
+            self.log_test("Admin Users", False, f"Connection error: {str(e)}")
+
+    def test_admin_banners_crud(self):
+        """Test admin banner CRUD operations"""
+        if not self.admin_token:
+            self.log_test("Admin Banner CRUD", False, "No admin token available for testing")
+            return
+            
+        headers = {"Authorization": f"Bearer {self.admin_token}"}
+        created_banner_id = None
+        
+        # Test create banner
+        try:
+            banner_data = {
+                "image": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=1200&h=400&fit=crop",
+                "title": "Test Banner",
+                "link": "https://test.com",
+                "active": True,
+                "order": 99
+            }
+            
+            response = requests.post(f"{self.api_url}/admin/banners", json=banner_data, headers=headers, timeout=10)
+            success = response.status_code == 200
+            
+            if success:
+                data = response.json()
+                if "id" in data and data.get("title") == banner_data["title"]:
+                    created_banner_id = data["id"]
+                    self.log_test("Create Banner", True, f"Successfully created banner: {data.get('title')}")
+                else:
+                    self.log_test("Create Banner", False, f"Banner data mismatch: {data}")
+            else:
+                self.log_test("Create Banner", False, f"Status: {response.status_code}", response.text)
+                
+        except Exception as e:
+            self.log_test("Create Banner", False, f"Connection error: {str(e)}")
+
+        # Test update banner
+        if created_banner_id:
+            try:
+                update_data = {
+                    "title": "Updated Test Banner",
+                    "active": False
+                }
+                
+                response = requests.put(f"{self.api_url}/admin/banners/{created_banner_id}", json=update_data, headers=headers, timeout=10)
+                success = response.status_code == 200
+                
+                if success:
+                    data = response.json()
+                    if data.get("title") == update_data["title"] and data.get("active") == update_data["active"]:
+                        self.log_test("Update Banner", True, f"Successfully updated banner: {data.get('title')}")
+                    else:
+                        self.log_test("Update Banner", False, f"Update data mismatch: {data}")
+                else:
+                    self.log_test("Update Banner", False, f"Status: {response.status_code}", response.text)
+                    
+            except Exception as e:
+                self.log_test("Update Banner", False, f"Connection error: {str(e)}")
+
+        # Test delete banner
+        if created_banner_id:
+            try:
+                response = requests.delete(f"{self.api_url}/admin/banners/{created_banner_id}", headers=headers, timeout=10)
+                success = response.status_code == 200
+                
+                if success:
+                    self.log_test("Delete Banner", True, "Successfully deleted test banner")
+                else:
+                    self.log_test("Delete Banner", False, f"Status: {response.status_code}", response.text)
+                    
+            except Exception as e:
+                self.log_test("Delete Banner", False, f"Connection error: {str(e)}")
+
+    def test_admin_business_crud(self):
+        """Test admin business CRUD operations"""
+        if not self.admin_token:
+            self.log_test("Admin Business CRUD", False, "No admin token available for testing")
+            return
+            
+        headers = {"Authorization": f"Bearer {self.admin_token}"}
+        created_business_id = None
+        
+        # Test create business
+        try:
+            business_data = {
+                "name": "Test Restaurant",
+                "type": "restaurant",
+                "description": "A test restaurant for API testing purposes",
+                "logo": "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=100&h=100&fit=crop",
+                "address": "Test Address 123, CDMX",
+                "phone": "+52 55 9999 9999",
+                "hours": "09:00 - 22:00",
+                "latitude": 19.4326,
+                "longitude": -99.1332,
+                "rating": 4.5,
+                "images": ["https://images.unsplash.com/photo-1767500263347-4eef1b448fc2?w=800"],
+                "website": "https://testrestaurant.com"
+            }
+            
+            response = requests.post(f"{self.api_url}/admin/businesses", json=business_data, headers=headers, timeout=10)
+            success = response.status_code == 200
+            
+            if success:
+                data = response.json()
+                if "id" in data and data.get("name") == business_data["name"]:
+                    created_business_id = data["id"]
+                    self.log_test("Create Business", True, f"Successfully created business: {data.get('name')}")
+                else:
+                    self.log_test("Create Business", False, f"Business data mismatch: {data}")
+            else:
+                self.log_test("Create Business", False, f"Status: {response.status_code}", response.text)
+                
+        except Exception as e:
+            self.log_test("Create Business", False, f"Connection error: {str(e)}")
+
+        # Test update business
+        if created_business_id:
+            try:
+                update_data = {
+                    "name": "Updated Test Restaurant",
+                    "rating": 4.8
+                }
+                
+                response = requests.put(f"{self.api_url}/admin/businesses/{created_business_id}", json=update_data, headers=headers, timeout=10)
+                success = response.status_code == 200
+                
+                if success:
+                    data = response.json()
+                    if data.get("name") == update_data["name"] and data.get("rating") == update_data["rating"]:
+                        self.log_test("Update Business", True, f"Successfully updated business: {data.get('name')}")
+                    else:
+                        self.log_test("Update Business", False, f"Update data mismatch: {data}")
+                else:
+                    self.log_test("Update Business", False, f"Status: {response.status_code}", response.text)
+                    
+            except Exception as e:
+                self.log_test("Update Business", False, f"Connection error: {str(e)}")
+
+        # Test delete business
+        if created_business_id:
+            try:
+                response = requests.delete(f"{self.api_url}/admin/businesses/{created_business_id}", headers=headers, timeout=10)
+                success = response.status_code == 200
+                
+                if success:
+                    self.log_test("Delete Business", True, "Successfully deleted test business")
+                else:
+                    self.log_test("Delete Business", False, f"Status: {response.status_code}", response.text)
+                    
+            except Exception as e:
+                self.log_test("Delete Business", False, f"Connection error: {str(e)}")
+
+    def test_non_admin_access_control(self):
+        """Test that non-admin users cannot access admin endpoints"""
+        if not self.user_token:
+            self.log_test("Non-Admin Access Control", False, "No user token available for testing")
+            return
+            
+        headers = {"Authorization": f"Bearer {self.user_token}"}
+        
+        # Test admin stats access
+        try:
+            response = requests.get(f"{self.api_url}/admin/stats", headers=headers, timeout=10)
+            success = response.status_code == 403
+            
+            if success:
+                self.log_test("Non-Admin Stats Access", True, "Correctly denied non-admin access to stats")
+            else:
+                self.log_test("Non-Admin Stats Access", False, f"Expected 403, got: {response.status_code}")
+                
+        except Exception as e:
+            self.log_test("Non-Admin Stats Access", False, f"Connection error: {str(e)}")
+
+        # Test admin users access
+        try:
+            response = requests.get(f"{self.api_url}/admin/users", headers=headers, timeout=10)
+            success = response.status_code == 403
+            
+            if success:
+                self.log_test("Non-Admin Users Access", True, "Correctly denied non-admin access to users")
+            else:
+                self.log_test("Non-Admin Users Access", False, f"Expected 403, got: {response.status_code}")
+                
+        except Exception as e:
+            self.log_test("Non-Admin Users Access", False, f"Connection error: {str(e)}")
+
     def run_all_tests(self):
         """Run all backend tests"""
         print("🚀 Starting LocalVibe Backend API Tests")
