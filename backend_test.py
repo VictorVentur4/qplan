@@ -17,6 +17,8 @@ class LocalVibeAPITester:
         self.tests_run = 0
         self.tests_passed = 0
         self.test_results = []
+        self.admin_token = None
+        self.user_token = None
         
     def log_test(self, name: str, success: bool, details: str = "", response_data: Any = None):
         """Log test result"""
