@@ -265,11 +265,12 @@ class LocalVibeAPITester:
     def test_user_registration(self):
         """Test user registration endpoint"""
         try:
-            # Test valid registration
+            # Test valid registration with unique phone
+            timestamp = datetime.now().strftime('%H%M%S%f')
             test_user_data = {
                 "full_name": "Test User",
-                "email": f"testuser_{datetime.now().strftime('%H%M%S')}@test.com",
-                "phone": "+525512345678",
+                "email": f"testuser_{timestamp}@test.com",
+                "phone": f"+5255123456{timestamp[-2:]}",  # Unique phone number
                 "password": "testpass123",
                 "confirm_password": "testpass123"
             }
@@ -310,7 +311,8 @@ class LocalVibeAPITester:
         # Test invalid registration (password mismatch)
         try:
             invalid_data = test_user_data.copy()
-            invalid_data["email"] = f"invalid_{datetime.now().strftime('%H%M%S')}@test.com"
+            invalid_data["email"] = f"invalid_{timestamp}@test.com"
+            invalid_data["phone"] = f"+5255987654{timestamp[-2:]}"
             invalid_data["confirm_password"] = "different_password"
             
             response = requests.post(f"{self.api_url}/auth/register", json=invalid_data, timeout=10)
