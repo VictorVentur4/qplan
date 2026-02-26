@@ -1,15 +1,19 @@
-from fastapi import FastAPI, APIRouter, Query, HTTPException
+from fastapi import FastAPI, APIRouter, Query, HTTPException, Depends, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_validator
 from typing import List, Optional
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import math
+import jwt
+from passlib.context import CryptContext
+import re
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -25,13 +29,74 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
-# Define Models
+# Security
+JWT_SECRET = os.environ.get('JWT_SECRET', 'localvibe-secret-key-change-in-production')
+JWT_ALGORITHM = "HS256"
+JWT_EXPIRATION_HOURS = 24
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+security = HTTPBearer()
+
+# ==================== MODELS ====================
+
+class User(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    full_name: str
+    email: str
+    phone: str
+    password_hash: str
+    is_admin: bool = False
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class UserRegister(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=100)
+    email: EmailStr
+    phone: str = Field(..., min_length=10, max_length=15)
+    password: str = Field(..., min_length=6)
+    confirm_password: str
+    
+    @field_validator('phone')
+    @classmethod
+    def validate_phone(cls, v):
+        # Remove spaces and dashes
+        cleaned = re.sub(r'[\s\-]', '', v)
+        if not re.match(r'^\+?[0-9]{10,15}$', cleaned):
+            raise ValueError('Número de teléfono inválido')
+        return cleaned
+    
+    @field_validator('confirm_password')
+    @classmethod
+    def passwords_match(cls, v, info):
+        if 'password' in info.data and v != info.data['password']:
+            raise ValueError('Las contraseñas no coinciden')
+        return v
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
+class UserResponse(BaseModel):
+    id: str
+    full_name: str
+    email: str
+    phone: str
+    is_admin: bool
+    created_at: str
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
+
 class Business(BaseModel):
     model_config = ConfigDict(extra="ignore")
     
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
-    type: str  # restaurant, cafe, hotel, transport
+    type: str
     description: str
     logo: str
     address: str
@@ -45,17 +110,31 @@ class Business(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class BusinessCreate(BaseModel):
-    name: str
-    type: str
-    description: str
+    name: str = Field(..., min_length=2)
+    type: str = Field(..., pattern="^(restaurant|cafe|hotel|transport)$")
+    description: str = Field(..., min_length=10)
     logo: str
     address: str
     phone: str
     hours: str
     latitude: float
     longitude: float
-    rating: float = 4.5
+    rating: float = Field(default=4.5, ge=0, le=5)
     images: List[str] = []
+    website: Optional[str] = None
+
+class BusinessUpdate(BaseModel):
+    name: Optional[str] = None
+    type: Optional[str] = None
+    description: Optional[str] = None
+    logo: Optional[str] = None
+    address: Optional[str] = None
+    phone: Optional[str] = None
+    hours: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    rating: Optional[float] = None
+    images: Optional[List[str]] = None
     website: Optional[str] = None
 
 class Banner(BaseModel):
@@ -71,15 +150,23 @@ class Banner(BaseModel):
 
 class BannerCreate(BaseModel):
     image: str
-    title: str
+    title: str = Field(..., min_length=2)
     link: Optional[str] = None
     active: bool = True
     order: int = 0
 
-# Helper function to calculate distance between two coordinates
+class BannerUpdate(BaseModel):
+    image: Optional[str] = None
+    title: Optional[str] = None
+    link: Optional[str] = None
+    active: Optional[bool] = None
+    order: Optional[int] = None
+
+# ==================== HELPER FUNCTIONS ====================
+
 def calculate_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Calculate distance in km using Haversine formula"""
-    R = 6371  # Earth's radius in km
+    R = 6371
     lat1_rad = math.radians(lat1)
     lat2_rad = math.radians(lat2)
     delta_lat = math.radians(lat2 - lat1)
@@ -90,12 +177,144 @@ def calculate_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> fl
     
     return R * c
 
-# Routes
+def hash_password(password: str) -> str:
+    return pwd_context.hash(password)
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return pwd_context.verify(plain_password, hashed_password)
+
+def create_access_token(user_id: str, email: str, is_admin: bool) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(hours=JWT_EXPIRATION_HOURS)
+    payload = {
+        "sub": user_id,
+        "email": email,
+        "is_admin": is_admin,
+        "exp": expire
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    try:
+        token = credentials.credentials
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        user_id = payload.get("sub")
+        if user_id is None:
+            raise HTTPException(status_code=401, detail="Token inválido")
+        
+        user = await db.users.find_one({"id": user_id}, {"_id": 0})
+        if user is None:
+            raise HTTPException(status_code=401, detail="Usuario no encontrado")
+        
+        return user
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token expirado")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Token inválido")
+
+async def get_admin_user(current_user: dict = Depends(get_current_user)):
+    if not current_user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Acceso denegado. Se requieren permisos de administrador.")
+    return current_user
+
+# ==================== AUTH ROUTES ====================
+
+@api_router.post("/auth/register", response_model=TokenResponse)
+async def register(user_data: UserRegister):
+    """Register a new user"""
+    # Check if email already exists
+    existing_user = await db.users.find_one({"email": user_data.email.lower()})
+    if existing_user:
+        raise HTTPException(status_code=400, detail="El email ya está registrado")
+    
+    # Check if phone already exists
+    existing_phone = await db.users.find_one({"phone": user_data.phone})
+    if existing_phone:
+        raise HTTPException(status_code=400, detail="El teléfono ya está registrado")
+    
+    # Create user
+    user = User(
+        full_name=user_data.full_name,
+        email=user_data.email.lower(),
+        phone=user_data.phone,
+        password_hash=hash_password(user_data.password),
+        is_admin=False
+    )
+    
+    doc = user.model_dump()
+    doc['created_at'] = doc['created_at'].isoformat()
+    
+    await db.users.insert_one(doc)
+    
+    # Generate token
+    token = create_access_token(user.id, user.email, user.is_admin)
+    
+    return TokenResponse(
+        access_token=token,
+        user=UserResponse(
+            id=user.id,
+            full_name=user.full_name,
+            email=user.email,
+            phone=user.phone,
+            is_admin=user.is_admin,
+            created_at=doc['created_at']
+        )
+    )
+
+@api_router.post("/auth/login", response_model=TokenResponse)
+async def login(credentials: UserLogin):
+    """Login user"""
+    user = await db.users.find_one({"email": credentials.email.lower()}, {"_id": 0})
+    
+    if not user:
+        raise HTTPException(status_code=401, detail="Email o contraseña incorrectos")
+    
+    if not verify_password(credentials.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Email o contraseña incorrectos")
+    
+    if not user.get("is_active", True):
+        raise HTTPException(status_code=401, detail="Cuenta desactivada")
+    
+    # Generate token
+    token = create_access_token(user["id"], user["email"], user.get("is_admin", False))
+    
+    created_at = user.get('created_at', '')
+    if isinstance(created_at, datetime):
+        created_at = created_at.isoformat()
+    
+    return TokenResponse(
+        access_token=token,
+        user=UserResponse(
+            id=user["id"],
+            full_name=user["full_name"],
+            email=user["email"],
+            phone=user["phone"],
+            is_admin=user.get("is_admin", False),
+            created_at=created_at
+        )
+    )
+
+@api_router.get("/auth/me", response_model=UserResponse)
+async def get_me(current_user: dict = Depends(get_current_user)):
+    """Get current user profile"""
+    created_at = current_user.get('created_at', '')
+    if isinstance(created_at, datetime):
+        created_at = created_at.isoformat()
+    
+    return UserResponse(
+        id=current_user["id"],
+        full_name=current_user["full_name"],
+        email=current_user["email"],
+        phone=current_user["phone"],
+        is_admin=current_user.get("is_admin", False),
+        created_at=created_at
+    )
+
+# ==================== PUBLIC ROUTES ====================
+
 @api_router.get("/")
 async def root():
     return {"message": "LocalVibe API - Descubre negocios cerca de ti"}
 
-# Business endpoints
 @api_router.get("/businesses", response_model=List[dict])
 async def get_businesses(
     type: Optional[str] = Query(None, description="Filter by business type"),
@@ -110,17 +329,14 @@ async def get_businesses(
     
     businesses = await db.businesses.find(query, {"_id": 0}).to_list(100)
     
-    # Calculate distance if user location is provided
     if lat is not None and lng is not None:
         for business in businesses:
             distance = calculate_distance(lat, lng, business["latitude"], business["longitude"])
             business["distance"] = round(distance, 2)
         
-        # Filter by radius and sort by distance
         businesses = [b for b in businesses if b["distance"] <= radius]
         businesses.sort(key=lambda x: x["distance"])
     
-    # Convert datetime to ISO string
     for business in businesses:
         if isinstance(business.get('created_at'), datetime):
             business['created_at'] = business['created_at'].isoformat()
@@ -139,25 +355,6 @@ async def get_business(business_id: str):
     
     return business
 
-@api_router.post("/businesses", response_model=dict)
-async def create_business(business: BusinessCreate):
-    """Create a new business"""
-    business_obj = Business(**business.model_dump())
-    doc = business_obj.model_dump()
-    doc['created_at'] = doc['created_at'].isoformat()
-    
-    await db.businesses.insert_one(doc)
-    return {k: v for k, v in doc.items() if k != '_id'}
-
-@api_router.delete("/businesses/{business_id}")
-async def delete_business(business_id: str):
-    """Delete a business"""
-    result = await db.businesses.delete_one({"id": business_id})
-    if result.deleted_count == 0:
-        raise HTTPException(status_code=404, detail="Negocio no encontrado")
-    return {"message": "Negocio eliminado exitosamente"}
-
-# Banner endpoints
 @api_router.get("/banners", response_model=List[dict])
 async def get_banners(active_only: bool = True):
     """Get all banners"""
@@ -170,9 +367,47 @@ async def get_banners(active_only: bool = True):
     
     return banners
 
-@api_router.post("/banners", response_model=dict)
-async def create_banner(banner: BannerCreate):
-    """Create a new banner"""
+# ==================== ADMIN ROUTES ====================
+
+@api_router.post("/admin/businesses", response_model=dict)
+async def admin_create_business(business: BusinessCreate, admin: dict = Depends(get_admin_user)):
+    """Create a new business (Admin only)"""
+    business_obj = Business(**business.model_dump())
+    doc = business_obj.model_dump()
+    doc['created_at'] = doc['created_at'].isoformat()
+    
+    await db.businesses.insert_one(doc)
+    return {k: v for k, v in doc.items() if k != '_id'}
+
+@api_router.put("/admin/businesses/{business_id}", response_model=dict)
+async def admin_update_business(business_id: str, business: BusinessUpdate, admin: dict = Depends(get_admin_user)):
+    """Update a business (Admin only)"""
+    existing = await db.businesses.find_one({"id": business_id})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Negocio no encontrado")
+    
+    update_data = {k: v for k, v in business.model_dump().items() if v is not None}
+    
+    if update_data:
+        await db.businesses.update_one({"id": business_id}, {"$set": update_data})
+    
+    updated = await db.businesses.find_one({"id": business_id}, {"_id": 0})
+    if isinstance(updated.get('created_at'), datetime):
+        updated['created_at'] = updated['created_at'].isoformat()
+    
+    return updated
+
+@api_router.delete("/admin/businesses/{business_id}")
+async def admin_delete_business(business_id: str, admin: dict = Depends(get_admin_user)):
+    """Delete a business (Admin only)"""
+    result = await db.businesses.delete_one({"id": business_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Negocio no encontrado")
+    return {"message": "Negocio eliminado exitosamente"}
+
+@api_router.post("/admin/banners", response_model=dict)
+async def admin_create_banner(banner: BannerCreate, admin: dict = Depends(get_admin_user)):
+    """Create a new banner (Admin only)"""
     banner_obj = Banner(**banner.model_dump())
     doc = banner_obj.model_dump()
     doc['created_at'] = doc['created_at'].isoformat()
@@ -180,15 +415,100 @@ async def create_banner(banner: BannerCreate):
     await db.banners.insert_one(doc)
     return {k: v for k, v in doc.items() if k != '_id'}
 
-# Seed data endpoint
+@api_router.put("/admin/banners/{banner_id}", response_model=dict)
+async def admin_update_banner(banner_id: str, banner: BannerUpdate, admin: dict = Depends(get_admin_user)):
+    """Update a banner (Admin only)"""
+    existing = await db.banners.find_one({"id": banner_id})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Banner no encontrado")
+    
+    update_data = {k: v for k, v in banner.model_dump().items() if v is not None}
+    
+    if update_data:
+        await db.banners.update_one({"id": banner_id}, {"$set": update_data})
+    
+    updated = await db.banners.find_one({"id": banner_id}, {"_id": 0})
+    if isinstance(updated.get('created_at'), datetime):
+        updated['created_at'] = updated['created_at'].isoformat()
+    
+    return updated
+
+@api_router.delete("/admin/banners/{banner_id}")
+async def admin_delete_banner(banner_id: str, admin: dict = Depends(get_admin_user)):
+    """Delete a banner (Admin only)"""
+    result = await db.banners.delete_one({"id": banner_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Banner no encontrado")
+    return {"message": "Banner eliminado exitosamente"}
+
+@api_router.get("/admin/banners", response_model=List[dict])
+async def admin_get_all_banners(admin: dict = Depends(get_admin_user)):
+    """Get all banners including inactive (Admin only)"""
+    banners = await db.banners.find({}, {"_id": 0}).sort("order", 1).to_list(100)
+    
+    for banner in banners:
+        if isinstance(banner.get('created_at'), datetime):
+            banner['created_at'] = banner['created_at'].isoformat()
+    
+    return banners
+
+@api_router.get("/admin/users", response_model=List[dict])
+async def admin_get_users(admin: dict = Depends(get_admin_user)):
+    """Get all users (Admin only)"""
+    users = await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(100)
+    
+    for user in users:
+        if isinstance(user.get('created_at'), datetime):
+            user['created_at'] = user['created_at'].isoformat()
+    
+    return users
+
+@api_router.get("/admin/stats")
+async def admin_get_stats(admin: dict = Depends(get_admin_user)):
+    """Get dashboard statistics (Admin only)"""
+    businesses_count = await db.businesses.count_documents({})
+    banners_count = await db.banners.count_documents({})
+    users_count = await db.users.count_documents({})
+    active_banners = await db.banners.count_documents({"active": True})
+    
+    # Count by business type
+    types_pipeline = [
+        {"$group": {"_id": "$type", "count": {"$sum": 1}}}
+    ]
+    types_result = await db.businesses.aggregate(types_pipeline).to_list(10)
+    business_types = {item["_id"]: item["count"] for item in types_result}
+    
+    return {
+        "total_businesses": businesses_count,
+        "total_banners": banners_count,
+        "active_banners": active_banners,
+        "total_users": users_count,
+        "business_by_type": business_types
+    }
+
+# ==================== SEED DATA ====================
+
 @api_router.post("/seed")
 async def seed_data():
     """Seed the database with sample data"""
     
-    # Check if data already exists
     existing_businesses = await db.businesses.count_documents({})
     if existing_businesses > 0:
         return {"message": "Los datos ya existen", "businesses": existing_businesses}
+    
+    # Create admin user if not exists
+    admin_exists = await db.users.find_one({"email": "admin@localvibe.mx"})
+    if not admin_exists:
+        admin_user = User(
+            full_name="Administrador",
+            email="admin@localvibe.mx",
+            phone="+525512345678",
+            password_hash=hash_password("admin123"),
+            is_admin=True
+        )
+        admin_doc = admin_user.model_dump()
+        admin_doc['created_at'] = admin_doc['created_at'].isoformat()
+        await db.users.insert_one(admin_doc)
     
     # Sample businesses
     businesses = [
@@ -223,9 +543,7 @@ async def seed_data():
             "latitude": 19.4400,
             "longitude": -99.1900,
             "rating": 4.9,
-            "images": [
-                "https://images.unsplash.com/photo-1553621042-f6e147245754?w=800"
-            ],
+            "images": ["https://images.unsplash.com/photo-1553621042-f6e147245754?w=800"],
             "website": "https://sushizen.mx",
             "created_at": datetime.now(timezone.utc).isoformat()
         },
@@ -260,9 +578,7 @@ async def seed_data():
             "latitude": 19.4150,
             "longitude": -99.1700,
             "rating": 4.8,
-            "images": [
-                "https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=800"
-            ],
+            "images": ["https://images.unsplash.com/photo-1442512595331-e89e73853f31?w=800"],
             "website": "https://thecoffeelab.mx",
             "created_at": datetime.now(timezone.utc).isoformat()
         },
@@ -297,9 +613,7 @@ async def seed_data():
             "latitude": 19.4330,
             "longitude": -99.1340,
             "rating": 4.5,
-            "images": [
-                "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800"
-            ],
+            "images": ["https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800"],
             "website": "https://granhotelcentro.mx",
             "created_at": datetime.now(timezone.utc).isoformat()
         },
@@ -315,9 +629,7 @@ async def seed_data():
             "latitude": 19.4280,
             "longitude": -99.1280,
             "rating": 4.7,
-            "images": [
-                "https://images.unsplash.com/photo-1765728611608-4fc1e7940d51?w=800"
-            ],
+            "images": ["https://images.unsplash.com/photo-1765728611608-4fc1e7940d51?w=800"],
             "website": "https://ecoridecdmx.mx",
             "created_at": datetime.now(timezone.utc).isoformat()
         },
@@ -333,15 +645,12 @@ async def seed_data():
             "latitude": 19.4270,
             "longitude": -99.1670,
             "rating": 4.4,
-            "images": [
-                "https://images.unsplash.com/photo-1570125909232-eb263c188f7e?w=800"
-            ],
+            "images": ["https://images.unsplash.com/photo-1570125909232-eb263c188f7e?w=800"],
             "website": "https://tourexpress.mx",
             "created_at": datetime.now(timezone.utc).isoformat()
         }
     ]
     
-    # Sample banners
     banners = [
         {
             "id": str(uuid.uuid4()),
@@ -372,14 +681,17 @@ async def seed_data():
         }
     ]
     
-    # Insert data
     await db.businesses.insert_many(businesses)
     await db.banners.insert_many(banners)
     
     return {
         "message": "Datos inicializados correctamente",
         "businesses_created": len(businesses),
-        "banners_created": len(banners)
+        "banners_created": len(banners),
+        "admin_credentials": {
+            "email": "admin@localvibe.mx",
+            "password": "admin123"
+        }
     }
 
 # Include the router in the main app
